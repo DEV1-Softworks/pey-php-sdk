@@ -54,6 +54,7 @@ The base URL must be HTTPS, and the HTTP clients the SDK builds always verify ce
 - **Make charge creation idempotent** with [`IdempotentRequests`](idempotency.md) and a shared, durable store.
 - **Deduplicate webhooks** by `VerifiedWebhook::$id`.
 - **Keep the allowlist short.** Every CLABE on `allowedClabes` is an account your application can redirect money to.
+- **Treat `FakePeyClient` snapshots as personal data.** If you share the test fake between processes with `snapshot()`, keep the snapshot only in your application's own trusted storage (see [Testing](testing.md)).
 - **If you pass your own PSR-18 client**, configure its timeouts and TLS verification, keep it from following redirects, and never configure the API key on the client itself.
 - **Test with small amounts.** There is no sandbox.
 

@@ -14,6 +14,9 @@ use Dev1\Pey\Enum\PayableType;
 use Dev1\Pey\Enum\PaymentLinkStatus;
 use Dev1\Pey\Enum\PaymentMethod;
 use Dev1\Pey\Enum\TransactionStatus;
+use Dev1\Pey\Exception\BankAccountNotAllowedException;
+use Dev1\Pey\Exception\ConfigurationException;
+use Dev1\Pey\Exception\InvalidSnapshotException;
 use Dev1\Pey\Http\Json;
 use Dev1\Pey\Http\JsonObject;
 use Dev1\Pey\Money\Amount;
@@ -26,6 +29,7 @@ use Dev1\Pey\Security\BankAccountGuard;
 use Dev1\Pey\Testing\Internal\FakeBankAccounts;
 use Dev1\Pey\Testing\Internal\FakeCodi;
 use Dev1\Pey\Testing\Internal\FakePaymentLinks;
+use Dev1\Pey\Testing\Internal\FakeSnapshot;
 use Dev1\Pey\Testing\Internal\FakeState;
 use Dev1\Pey\Testing\Internal\FakeTransactions;
 use Psr\Clock\ClockInterface;
@@ -53,6 +57,9 @@ use Psr\Clock\ClockInterface;
  *
  * Amounts are not split into fees: base equals the amount, and tip and fee
  * are zero unless simulated.
+ *
+ * To share the fake between PHP processes, save snapshot() and restore it
+ * with fromSnapshot().
  */
 final class FakePeyClient implements PeyClientInterface
 {
@@ -285,6 +292,59 @@ final class FakePeyClient implements PeyClientInterface
     public function failNextAfterProcessing(\Throwable $error): void
     {
         $this->state->failures[] = ['error' => $error, 'afterProcessing' => true];
+    }
+
+    // ------------------------------------------------------------- snapshots
+
+    /**
+     * The fake's state as a JSON document, so that another PHP process can
+     * continue from it with fromSnapshot(). For example, a web request creates
+     * a push notification, and a queue worker simulates the payment.
+     *
+     * The snapshot holds everything that affects behavior: QRs, push
+     * notifications, payment links, bank accounts, transactions and the id
+     * sequence. It leaves out:
+     * - the CLABE allowlist and the clock: they are configuration, which
+     *   fromSnapshot() takes again;
+     * - the recorded calls: they belong to the process that made them, and
+     *   recordedCalls() starts empty after restoring.
+     *
+     * It holds personal data (names, CLABEs and phone numbers, concepts,
+     * metadata) but never a secret. Keep it only in your application's own
+     * trusted storage. When several processes share it, hold a lock from
+     * fromSnapshot() until the new snapshot is saved, or updates are lost.
+     *
+     * Native serialize() of the fake is not supported.
+     *
+     * @throws \LogicException when failures are queued: a Throwable cannot be saved, so let them fire first
+     */
+    public function snapshot(): string
+    {
+        return FakeSnapshot::write($this->state);
+    }
+
+    /**
+     * Restores a fake from snapshot(), in this process or another one.
+     *
+     * The snapshot is validated as a whole before anything is restored: every
+     * record is rebuilt through the same request objects and validators as
+     * your input, and ids and references are checked. No class named in the
+     * data is ever instantiated. A well-formed edit is still accepted, so read
+     * snapshots only from storage you trust.
+     *
+     * @param list<string> $allowedClabes as in the constructor. Every bank account in the snapshot must be on it.
+     * @param ClockInterface $clock         as in the constructor. Restored dates keep their values; only new events use this clock.
+     *
+     * @throws InvalidSnapshotException       when the snapshot was not written by snapshot(), or was damaged
+     * @throws BankAccountNotAllowedException when a bank account in the snapshot is not on $allowedClabes
+     * @throws ConfigurationException         when an $allowedClabes entry is not a valid CLABE
+     */
+    public static function fromSnapshot(#[\SensitiveParameter] string $snapshot, array $allowedClabes = [], ClockInterface $clock = new SystemClock()): self
+    {
+        $fake = new self($allowedClabes, $clock);
+        FakeSnapshot::read($snapshot, $fake->state);
+
+        return $fake;
     }
 
     // ---------------------------------------------------------------- calls

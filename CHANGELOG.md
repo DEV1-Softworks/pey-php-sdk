@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
+### Added
+
+- `FakePeyClient::snapshot()` and `FakePeyClient::fromSnapshot()` let the test fake's state survive between PHP processes, for example from a web request to a queue worker.
+  - The snapshot is a versioned JSON document owned by the SDK. It holds every record that affects behavior, plus the id sequence, so new ids never collide with restored ones.
+  - `fromSnapshot()` takes the CLABE allowlist and the clock again, as the constructor does. Every stored bank account must be on the allowlist.
+  - It validates the whole snapshot with the same rules as your input before restoring anything, and never instantiates a class named in the data.
+  - Queued failures are refused, and recorded calls are not saved.
+  - A snapshot holds personal data but never a secret. Keep it in trusted storage only.
+- `InvalidSnapshotException`, thrown when a snapshot is damaged or was not written by `snapshot()`. It names the field, never the value.
+
 ## [0.1.1] - 2026-11-20
 
 ### Fixed
@@ -98,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - API keys and JSON number literals with a trailing line break were accepted, because PCRE's `$` matches before a final newline.
 
-[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.1...develop
+[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.2...develop
+[0.1.2]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.2
 [0.1.1]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.1
 [0.1.0]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.0
