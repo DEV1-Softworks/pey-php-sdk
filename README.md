@@ -96,7 +96,7 @@ if ($paid) {
 ## What the SDK guarantees
 
 - **Secrets never leak**: not into dumps, logs, exceptions or serialized objects.
-- **POST requests are never retried.** GET requests retry with backoff on network errors, 429 and 503.
+- **POST requests are never retried.** GET requests retry with backoff after any network or HTTP client error, 429 and 503.
 - **Money is integer centavos**, never a float, rounded half-up like Pey.
 - **Input is validated before anything is sent**: CLABE check digit, amounts, ids, `numRef`, metadata, HTTPS URLs, expirations.
 - **Bank accounts can be registered only from an explicit CLABE allowlist**, which is empty by default.
