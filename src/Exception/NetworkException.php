@@ -27,7 +27,9 @@ final class NetworkException extends PeyException
 
     /**
      * @param string $causeMessage already sanitized: no secrets, no line breaks
-     * @param bool   $transient    false when the HTTP client rejected the request as invalid, so trying again cannot help
+     * @param bool   $transient    false only for a failure that trying again cannot fix. The SDK's transport
+     *                             always passes true: an HTTP client's exception type does not reliably tell
+     *                             such a failure from a timeout
      */
     public static function create(
         string $method,
@@ -68,9 +70,11 @@ final class NetworkException extends PeyException
     }
 
     /**
-     * True for connection, timeout and stream failures; false when the HTTP
-     * client rejected the request itself as invalid. Only transient failures of
-     * GET requests are retried.
+     * Whether trying again may succeed. Every failure the SDK's transport
+     * reports is transient, whatever exception the HTTP client threw: Guzzle,
+     * for example, reports some timeouts and broken connections as request
+     * errors. Only GET requests are retried automatically. For a POST, check
+     * requestMayHaveBeenProcessed() and never resend it blindly.
      */
     public function isTransient(): bool
     {
