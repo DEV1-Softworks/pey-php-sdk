@@ -12,9 +12,9 @@ use Random\Randomizer;
  *
  * Only **GET** requests are ever retried. Pey has no idempotency keys, so a
  * retried POST could create a second charge, payment link or bank account.
- * GETs are retried only after a transient network error, HTTP 429 or HTTP
- * 503. A 500, any other 4xx, or a request the HTTP client rejected as invalid
- * is not retried.
+ * GETs are retried only after a network or HTTP client failure (whatever
+ * exception the client throws), HTTP 429 or HTTP 503. A 500 and any other 4xx
+ * are not retried.
  *
  * The delay before retry n is exponential with equal jitter: half of
  * min(maxDelayMs, baseDelayMs × 2^(n−1)) plus a random amount up to the other

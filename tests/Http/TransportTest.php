@@ -367,7 +367,7 @@ final class TransportTest extends TestCase
         } catch (NetworkException $e) {
             self::assertTrue($e->requestMayHaveBeenProcessed(), 'PSR-18 cannot prove that a request was never sent.');
             self::assertStringContainsString('Pey may have processed this request.', $e->getMessage());
-            self::assertFalse($e->isTransient(), 'The GET retry classification is unchanged.');
+            self::assertTrue($e->isTransient(), 'Clients do not agree on what their exception types mean.');
         }
     }
 
@@ -420,6 +420,7 @@ final class TransportTest extends TestCase
         } catch (NetworkException $e) {
             self::assertFalse($e->requestMayHaveBeenProcessed());
             self::assertStringNotContainsString('may have processed', $e->getMessage());
+            self::assertTrue($e->isTransient(), 'A GET is retried after any client failure.');
         }
     }
 

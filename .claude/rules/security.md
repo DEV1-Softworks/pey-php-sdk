@@ -22,9 +22,10 @@ Applies to the Pey API key and the webhook secret.
 
 - Pey has no idempotency keys, so a retried POST can create a duplicate charge, payment link or bank account.
 - Retry **only GET** requests (`RetryPolicy::allowsMethod()`, also enforced in `Transport::retryDelay()`), and only on:
-  - a transient network failure (`NetworkException::isTransient()`: connection, timeout or stream errors; not a request the client rejected as invalid),
+  - any network or HTTP client failure, whatever exception the client threw (`NetworkException::isTransient()` is true for every failure the transport reports),
   - HTTP 429,
   - HTTP 503.
+- An exception type does not say whether trying again can help: Guzzle reports some timeouts and broken connections as PSR-18 `RequestExceptionInterface`. The accepted cost: a GET that the HTTP client rejects locally is retried up to `maxRetries` times before it fails.
 - 500, other 5xx, other 4xx and malformed successes are never retried.
 - The policy is `Config::$retryPolicy` (`RetryPolicy`):
   - `maxRetries` defaults to 2 and is capped at 10;
@@ -32,7 +33,7 @@ Applies to the Pey API key and the webhook secret.
   - `Retry-After` (delta-seconds or IMF-fixdate) replaces the backoff. When it asks for more than `maxDelayMs` (default 10 s), the SDK does not wait: the exception is thrown with `retryAfter()` set.
 - The sleeper, random source and clock (`psr/clock`) are injected into `Transport`. Tests never really sleep (`RecordingSleeper`, seeded `Randomizer`, `FrozenClock`).
 - Each retry is logged as a warning with method, path template, reason, delay and attempt number, but never secrets or bodies.
-- Mutating the retry rules (allowing POST in the policy, dropping the method check in `Transport`, retrying 500, ignoring `Retry-After`) fails the suite.
+- Mutating the retry rules (allowing POST in the policy, dropping the method check in `Transport`, retrying 500, ignoring `Retry-After`, treating a client failure of a GET as non-transient because of its exception type) fails the suite.
 - **Every client or transport failure of a POST has an unknown outcome.** PSR-18 cannot prove that a request never left, and clients disagree on what their exception types mean: Guzzle throws `RequestExceptionInterface` for timeouts and broken connections after the request was sent, or after the response started.
   - `Transport::networkFailure()` sets `requestMayHaveBeenProcessed()` to true for every non-GET failure. It never infers "not sent" from an exception type.
   - Surface the failure as `NetworkException` stating that the request may have been processed. Never retry it or release its idempotency lock automatically.

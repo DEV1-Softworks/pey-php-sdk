@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A GET whose HTTP client threw a PSR-18 `RequestExceptionInterface` was never retried, although Guzzle uses that interface for failures that trying again can fix: response timeouts and transfer errors in Guzzle 8, and cURL errors such as a connection reset in Guzzle 7. A GET is now retried after every network or HTTP client failure, within the retry policy. POST requests are still never retried.
+
+### Changed
+
+- `NetworkException::isTransient()` is now `true` for every failure the transport reports, whatever exception the HTTP client threw.
+- A GET that the HTTP client rejects locally as invalid is retried up to `maxRetries` times (2 by default) before the `NetworkException` is thrown.
+
 ## [0.1.2] - 2026-12-03
 
 ### Added
