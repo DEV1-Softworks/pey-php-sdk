@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-03
+
 ### Fixed
 
 - A GET whose HTTP client threw a PSR-18 `RequestExceptionInterface` was never retried, although Guzzle uses that interface for failures that trying again can fix: response timeouts and transfer errors in Guzzle 8, and cURL errors such as a connection reset in Guzzle 7. A GET is now retried after every network or HTTP client failure, within the retry policy. POST requests are still never retried.
@@ -119,7 +121,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - API keys and JSON number literals with a trailing line break were accepted, because PCRE's `$` matches before a final newline.
 
-[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.2...develop
+[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.3...develop
+[0.1.3]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.3
 [0.1.2]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.2
 [0.1.1]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.1
 [0.1.0]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.0
