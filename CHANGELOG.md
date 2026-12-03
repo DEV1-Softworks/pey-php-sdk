@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `FakePeyClient::snapshot()` and `FakePeyClient::fromSnapshot()` let the test fake's state survive between PHP processes, for example from a web request to a queue worker.
+  - The snapshot is a versioned JSON document owned by the SDK. It holds every record that affects behavior, plus the id sequence, so new ids never collide with restored ones.
+  - `fromSnapshot()` takes the CLABE allowlist and the clock again, as the constructor does. Every stored bank account must be on the allowlist.
+  - It validates the whole snapshot with the same rules as your input before restoring anything, and never instantiates a class named in the data.
+  - Queued failures are refused, and recorded calls are not saved.
+  - A snapshot holds personal data but never a secret. Keep it in trusted storage only.
+- `InvalidSnapshotException`, thrown when a snapshot is damaged or was not written by `snapshot()`. It names the field, never the value.
+
 ## [0.1.1] - 2026-11-20
 
 ### Fixed

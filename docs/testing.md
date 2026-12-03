@@ -61,6 +61,42 @@ self::assertCount(1, $pey->callsTo('codi.createQr'));
 $pey->recordedCalls();   // every call, in order, with its arguments
 ```
 
+## Sharing the fake between processes
+
+`FakePeyClient` lives in memory. A flow can span several PHP processes, for example a web request that creates a charge and a queue worker that simulates the payment. In that case, save the fake's state with `snapshot()`, and continue from it in the next process with `FakePeyClient::fromSnapshot()`:
+
+```php
+use Dev1\Pey\Testing\FakePeyClient;
+
+// The web request
+$pey = new FakePeyClient(allowedClabes: $allowedClabes);
+$push = $pey->codi()->createPushNotification($request);
+$storage->save($pey->snapshot());
+
+// The queue worker, in another process
+$pey = FakePeyClient::fromSnapshot($storage->load(), allowedClabes: $allowedClabes, clock: $clock);
+$payment = $pey->simulatePushNotificationPayment($push->transactionId);
+$storage->save($pey->snapshot());
+```
+
+`snapshot()` returns a JSON string. Its contents:
+
+| State | In the snapshot |
+|---|---|
+| QRs, push notifications, payment links, bank accounts and transactions | Yes |
+| The id sequence | Yes: new ids continue after the restored ones |
+| The CLABE allowlist and the clock | No: pass them to `fromSnapshot()`, as to the constructor (the clock defaults to the system clock). Every bank account in the snapshot must be on the allowlist. Restored dates keep their values; only new events use the clock |
+| Queued failures | Refused: `snapshot()` throws a `LogicException` while a `failNext()` or `failNextAfterProcessing()` failure is waiting. Let it fire first, or queue it again after restoring |
+| Recorded calls | No: `recordedCalls()` starts empty in each process |
+
+Keep in mind:
+
+- **A snapshot holds personal data**: names, CLABEs and phone numbers, concepts, metadata, references and URLs. It never holds a secret: the fake has no API key, and webhook secrets stay in `WebhookSigner` and `WebhookVerifier`.
+- **Read snapshots only from your application's own trusted storage.** `fromSnapshot()` validates everything again, as if it were your input, and never instantiates a class named in the data. A damaged or foreign snapshot throws `InvalidSnapshotException`, which names the field but never its value. A well-formed edit, though, is accepted.
+- **Hold a lock from `fromSnapshot()` until the new snapshot is saved.** Each process reads, changes and writes the whole state, so two processes working at once would lose one's changes.
+- **Treat the snapshot as opaque.** Its format is versioned and owned by the SDK: do not parse or edit it. A snapshot restores in any later 0.1.x release.
+- `serialize()` of a `FakePeyClient` is not supported. Use `snapshot()`.
+
 ## WebhookSigner
 
 `Dev1\Pey\Testing\WebhookSigner` signs a body with a **test** secret, so you can post it to your webhook endpoint and verify it with the real `WebhookVerifier`:
