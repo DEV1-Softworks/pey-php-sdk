@@ -119,6 +119,23 @@ final class FakeState
     }
 
     /**
+     * The last number used for a generated id.
+     */
+    public function sequence(): int
+    {
+        return $this->sequence;
+    }
+
+    /**
+     * Continues the id sequence of a restored snapshot, so new ids never
+     * collide with the restored ones.
+     */
+    public function resumeSequence(int $sequence): void
+    {
+        $this->sequence = $sequence;
+    }
+
+    /**
      * A valid ULID such as 01JFAKE0000000000000000001.
      */
     public function nextUlid(): string
