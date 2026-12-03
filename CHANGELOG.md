@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-03
+
 ### Added
 
 - `FakePeyClient::snapshot()` and `FakePeyClient::fromSnapshot()` let the test fake's state survive between PHP processes, for example from a web request to a queue worker.
@@ -108,6 +110,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - API keys and JSON number literals with a trailing line break were accepted, because PCRE's `$` matches before a final newline.
 
-[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.1...develop
+[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.2...develop
+[0.1.2]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.2
 [0.1.1]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.1
 [0.1.0]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.0
