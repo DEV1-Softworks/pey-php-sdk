@@ -36,3 +36,7 @@
 ## Consumers' tests
 
 - `Testing\FakePeyClient` is the in-memory fake for applications that use this SDK. It must enforce the same validation as the real client, so a test that passes against the fake does not fail in production on input validation.
+- `FakePeyClient::snapshot()` / `fromSnapshot()` are a public contract (`Testing\Internal\FakeSnapshot`, format version 1):
+  - a version-1 snapshot must restore in every later 0.1.x release. A format change needs a new version, and the reader must keep accepting version 1;
+  - new state in `FakeState` must be added to the snapshot (or deliberately left out and documented). The round-trip tests in `FakePeyClientSnapshotTest` compare everything the public API shows;
+  - the reader stays strict: plain JSON only (never `unserialize()`), every field required, no unknown fields, records rebuilt through the request constructors, the allowlist re-checked, and errors that name the field but never the value.
