@@ -21,6 +21,7 @@ use Dev1\Pey\Http\JsonNumber;
 use Dev1\Pey\Http\RetryPolicy;
 use Dev1\Pey\Http\Transport;
 use Dev1\Pey\Security\Secret;
+use Dev1\Pey\Tests\Support\ClientFailures;
 use Dev1\Pey\Tests\Support\FakePsr18Exceptions;
 use Dev1\Pey\Tests\Support\FrozenClock;
 use Dev1\Pey\Tests\Support\MockHttpClient;
@@ -181,18 +182,77 @@ final class TransportRetryTest extends TestCase
         self::assertCount(2, $this->http->requests);
     }
 
-    public function testARequestTheClientRejectedIsNotRetried(): void
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public static function provideClientFailuresOnAGet(): iterable
     {
-        $this->http->willReturn(FakePsr18Exceptions::request('Invalid URI', new Request('GET', '/')));
+        foreach (ClientFailures::forRequest(new Request('GET', 'https://api.pey.mx/transaction/api-key')) as $name => $failure) {
+            yield $name => [$failure];
+        }
+    }
+
+    /**
+     * HTTP clients do not agree on what their exception types mean: Guzzle
+     * reports some timeouts and broken connections as request errors. So every
+     * client failure of a GET is retried, whatever its type.
+     */
+    #[DataProvider('provideClientFailuresOnAGet')]
+    public function testEveryClientFailureOfAGetIsRetried(\Throwable $failure): void
+    {
+        $this->http->willReturn($failure)->willRespond(200, '{"ok":true}');
+
+        self::assertSame(['ok' => true], $this->transport()->get('/transaction/api-key'));
+        self::assertCount(2, $this->http->requests);
+        self::assertCount(1, $this->sleeper->sleeps);
+    }
+
+    #[DataProvider('provideClientFailuresOnAGet')]
+    public function testAGetThatKeepsFailingStopsAfterMaxRetries(\Throwable $failure): void
+    {
+        $this->http->willReturn($failure, $failure, $failure);
 
         try {
             $this->transport()->get('/transaction/api-key');
             self::fail('Expected a NetworkException.');
         } catch (NetworkException $e) {
-            self::assertFalse($e->isTransient());
+            self::assertTrue($e->isTransient());
+            self::assertFalse($e->requestMayHaveBeenProcessed());
+        }
+
+        self::assertCount(3, $this->http->requests, 'The first attempt and RetryPolicy::DEFAULT_MAX_RETRIES retries.');
+        self::assertCount(2, $this->sleeper->sleeps);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public static function provideClientFailuresOnAPost(): iterable
+    {
+        foreach (ClientFailures::forRequest(new Request('POST', 'https://api.pey.mx/codi/qr')) as $name => $failure) {
+            yield $name => [$failure];
+        }
+    }
+
+    /**
+     * Every client failure is transient now, so the method check alone keeps
+     * a POST from being sent twice.
+     */
+    #[DataProvider('provideClientFailuresOnAPost')]
+    public function testNoClientFailureOfAPostIsRetried(\Throwable $failure): void
+    {
+        $this->http->willReturn($failure)->willRespond(201, '{"id":"AB12CD34EF","qrString":"x"}');
+
+        try {
+            $this->transport(new RetryPolicy(maxRetries: 10))->post('/codi/qr', ['amount' => new JsonNumber('150.00')]);
+            self::fail('Expected a NetworkException.');
+        } catch (NetworkException $e) {
+            self::assertTrue($e->isTransient());
+            self::assertTrue($e->requestMayHaveBeenProcessed());
         }
 
         self::assertCount(1, $this->http->requests);
+        self::assertSame([], $this->sleeper->sleeps);
     }
 
     /**

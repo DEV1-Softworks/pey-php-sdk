@@ -25,7 +25,6 @@ use Http\Discovery\Psr17FactoryDiscovery;
 use Psr\Clock\ClockInterface;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface;
-use Psr\Http\Client\RequestExceptionInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
@@ -45,8 +44,8 @@ use Random\Randomizer;
  * - request and response bodies are never logged, because they contain CLABEs,
  *   names, phone numbers and metadata.
  *
- * Retries follow Config::retryPolicy(): GET requests only, after a transient
- * network error, HTTP 429 or HTTP 503. A POST is always sent exactly once.
+ * Retries follow Config::retryPolicy(): GET requests only, after a network or
+ * HTTP client failure, HTTP 429 or HTTP 503. A POST is always sent exactly once.
  *
  * @internal
  */
@@ -319,13 +318,19 @@ final class Transport
         // NUL byte and the absolute path of the file that defines it.
         $causeType = get_debug_type($cause);
 
+        // Every client or transport failure is transient, for the same reason:
+        // an exception type does not say whether trying again can help. Guzzle
+        // reports response timeouts and broken connections as request errors.
+        // Only GET requests are retried (see retryDelay()), so for a POST this
+        // changes nothing. The accepted cost: a GET that the client rejects
+        // locally as invalid is retried up to maxRetries times before it fails.
         $exception = NetworkException::create(
             $method,
             $pathTemplate,
             $mayHaveBeenProcessed,
             $causeType,
             $this->sanitizeCauseMessage($cause->getMessage()),
-            !$cause instanceof RequestExceptionInterface,
+            transient: true,
         );
 
         $this->logger->error('Pey API network error for {method} {path}: {cause}', [
