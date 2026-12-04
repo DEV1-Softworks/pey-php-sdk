@@ -293,6 +293,32 @@ final class FakePeyClientUniqueIdsTest extends TestCase
         self::assertSame([], array_values(array_intersect(self::allIds($first), self::allIds($second))));
     }
 
+    // ------------------------------------------------------------ serialize
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function provideIdModes(): iterable
+    {
+        yield 'numbered ids' => [false];
+        yield 'unique ids' => [true];
+    }
+
+    /**
+     * Native serialize() is not a supported way to save a fake (snapshot() is),
+     * but it worked until 0.1.4 added a random engine to every fake, which PHP
+     * refuses to serialize. The Laravel bridge serializes fakes to prove that
+     * they hold no secret, so a fake must keep nothing that serialize() rejects.
+     */
+    #[DataProvider('provideIdModes')]
+    public function testAFakeHoldsNothingThatSerializeRejects(bool $uniqueIds): void
+    {
+        $pey = new FakePeyClient([FakeScenario::CLABE], uniqueIds: $uniqueIds);
+        self::generateEveryKindOfId($pey);
+
+        self::assertNotSame('', serialize($pey));
+    }
+
     // -------------------------------------------------------------- helpers
 
     private static function uniqueFake(): FakePeyClient
