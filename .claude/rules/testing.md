@@ -36,7 +36,7 @@
 ## Consumers' tests
 
 - `Testing\FakePeyClient` is the in-memory fake for applications that use this SDK. It must enforce the same validation as the real client, so a test that passes against the fake does not fail in production on input validation.
-- Default `FakePeyClient` ids are numbered from 1 (`01JFAKE0000000000000000001`, `FAKE000001`), and consumers' tests hard-code them: never change them. `uniqueIds: true` draws random ids that can never equal a numbered one, and draws again when the fake already uses an id. SDK tests inject the `Randomizer` into `FakeState`: a seeded `Mt19937`, or `ZeroEngine` for a broken source.
+- Default `FakePeyClient` ids are numbered from 1 (`01JFAKE0000000000000000001`, `FAKE000001`), and consumers' tests hard-code them: never change them. `uniqueIds: true` draws random ids that can never equal a numbered one, and draws again when the fake already uses an id. SDK tests inject the `Randomizer` into `FakeState`: a seeded `Mt19937`, or `ZeroEngine` for a broken source. Without one, `FakeState` uses `random_int()` and holds no random engine: the Laravel bridge serializes fakes to prove they hold no secret, and PHP refuses to serialize an engine.
 - `FakePeyClient::snapshot()` / `fromSnapshot()` are a public contract (`Testing\Internal\FakeSnapshot`, format versions 1 and 2):
   - a snapshot of any format version must restore in every later 0.1.x release. A format change needs a new version, and the reader must keep accepting every earlier one;
   - fakes with numbered ids keep writing version 1, so that 0.1.2 and 0.1.3 can read them. Only fakes with `uniqueIds: true` write version 2 (`"ids": "unique"`, `"sequence": 0`);

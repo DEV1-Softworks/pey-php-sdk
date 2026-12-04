@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Since 0.1.4, `serialize()` of any `FakePeyClient` threw `Serialization of 'Random\Engine\Secure' is not allowed`, with or without `uniqueIds`, because every fake held a random engine. A fake now holds none, and draws unique ids from `random_int()`. `serialize()` is still not a supported way to save a fake: use `snapshot()`.
+
 ## [0.1.4] - 2026-12-03
 
 ### Added

@@ -98,13 +98,15 @@ final class FakeState
     private int $sequence = 0;
 
     /**
-     * @param bool $uniqueIds random ids that no other fake generates, instead of ids numbered from 1
+     * @param bool            $uniqueIds  random ids that no other fake generates, instead of ids numbered from 1
+     * @param Randomizer|null $randomizer for tests only. Without one, ids come from random_int(), so the
+     *                                    state holds no random engine, which serialize() would reject.
      */
     public function __construct(
         public readonly BankAccountGuard $guard,
         private readonly ClockInterface $clock,
         private bool $uniqueIds = false,
-        private readonly Randomizer $randomizer = new Randomizer(),
+        private readonly ?Randomizer $randomizer = null,
     ) {}
 
     /**
@@ -296,9 +298,10 @@ final class FakeState
      */
     private function random(string $alphabet, int $length): string
     {
+        $max = \strlen($alphabet) - 1;
         $random = '';
         for ($i = 0; $i < $length; ++$i) {
-            $random .= $alphabet[$this->randomizer->getInt(0, \strlen($alphabet) - 1)];
+            $random .= $alphabet[$this->randomizer !== null ? $this->randomizer->getInt(0, $max) : random_int(0, $max)];
         }
 
         return $random;
