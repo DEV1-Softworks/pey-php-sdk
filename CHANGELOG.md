@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `FakePeyClient` takes a `uniqueIds` option, for tests that use one fake per Pey account (one per tenant, for example): `new FakePeyClient($allowedClabes, $clock, uniqueIds: true)`.
+  - Ids are random, in the formats the SDK validates. No other fake in the process generates the same id, so one account's records are not found through another account's fake.
+  - Without the option, nothing changes: ids are numbered from 1 and are the same in every fake.
+  - `snapshot()` saves the option, and `fromSnapshot()` restores it. A restored fake never generates an id that a restored record uses.
+  - Snapshots of fakes with unique ids use format version 2, which SDK 0.1.4 and later read. Snapshots of other fakes are unchanged (version 1).
+
 ## [0.1.3] - 2026-12-03
 
 ### Fixed

@@ -26,9 +26,12 @@ final class InvalidSnapshotException extends PeyException
         return new self(self::PREFIX . 'it was not written by FakePeyClient::snapshot().');
     }
 
+    /**
+     * @param int $supported the latest version this SDK reads; it reads every earlier one too
+     */
     public static function unsupportedVersion(int $supported): self
     {
-        return new self(\sprintf(self::PREFIX . 'its format version is not supported; this SDK reads version %d.', $supported));
+        return new self(\sprintf(self::PREFIX . 'its format version is not supported; this SDK reads versions 1 to %d.', $supported));
     }
 
     public static function missingField(string $path): self

@@ -58,6 +58,10 @@ use Psr\Clock\ClockInterface;
  * Amounts are not split into fees: base equals the amount, and tip and fee
  * are zero unless simulated.
  *
+ * Ids are numbered from 1 in each fake, so tests can predict them. For one
+ * fake per Pey account (one per tenant, say), pass uniqueIds: true, so that no
+ * two fakes share an id and one account's id is not found in another's.
+ *
  * To share the fake between PHP processes, save snapshot() and restore it
  * with fromSnapshot().
  */
@@ -80,10 +84,15 @@ final class FakePeyClient implements PeyClientInterface
 
     /**
      * @param list<string> $allowedClabes the CLABEs that may be registered, as in Config::$allowedClabes
+     * @param bool         $uniqueIds     false (the default): ids are numbered from 1, such as
+     *                                    01JFAKE0000000000000000001 and FAKE000001, and every fake
+     *                                    generates the same ones. true: ids are random, in the same
+     *                                    formats, and no other FakePeyClient in the process generates
+     *                                    them. Read them from results instead of hard-coding them.
      */
-    public function __construct(array $allowedClabes = [], ClockInterface $clock = new SystemClock())
+    public function __construct(array $allowedClabes = [], ClockInterface $clock = new SystemClock(), bool $uniqueIds = false)
     {
-        $this->state = new FakeState(new BankAccountGuard($allowedClabes), $clock);
+        $this->state = new FakeState(new BankAccountGuard($allowedClabes), $clock, $uniqueIds);
         $this->codi = new FakeCodi($this->state);
         $this->bankAccounts = new FakeBankAccounts($this->state);
         $this->paymentLinks = new FakePaymentLinks($this->state);
@@ -302,8 +311,8 @@ final class FakePeyClient implements PeyClientInterface
      * a push notification, and a queue worker simulates the payment.
      *
      * The snapshot holds everything that affects behavior: QRs, push
-     * notifications, payment links, bank accounts, transactions and the id
-     * sequence. It leaves out:
+     * notifications, payment links, bank accounts, transactions, the id
+     * sequence and the uniqueIds option. It leaves out:
      * - the CLABE allowlist and the clock: they are configuration, which
      *   fromSnapshot() takes again;
      * - the recorded calls: they belong to the process that made them, and
@@ -331,6 +340,9 @@ final class FakePeyClient implements PeyClientInterface
      * your input, and ids and references are checked. No class named in the
      * data is ever instantiated. A well-formed edit is still accepted, so read
      * snapshots only from storage you trust.
+     *
+     * The restored fake keeps the uniqueIds option of the one that wrote the
+     * snapshot, and never generates an id that a restored record uses.
      *
      * @param list<string> $allowedClabes as in the constructor. Every bank account in the snapshot must be on it.
      * @param ClockInterface $clock         as in the constructor. Restored dates keep their values; only new events use this clock.
