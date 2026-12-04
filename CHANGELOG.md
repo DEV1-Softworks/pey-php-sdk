@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-03
+
 ### Fixed
 
 - Since 0.1.4, `serialize()` of any `FakePeyClient` threw `Serialization of 'Random\Engine\Secure' is not allowed`, with or without `uniqueIds`, because every fake held a random engine. A fake now holds none, and draws unique ids from `random_int()`. `serialize()` is still not a supported way to save a fake: use `snapshot()`.
@@ -135,7 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - API keys and JSON number literals with a trailing line break were accepted, because PCRE's `$` matches before a final newline.
 
-[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.4...develop
+[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.5...develop
+[0.1.5]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.5
 [0.1.4]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.4
 [0.1.3]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.3
 [0.1.2]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.2
