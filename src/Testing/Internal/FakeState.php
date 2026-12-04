@@ -20,6 +20,7 @@ use Dev1\Pey\Money\Amount;
 use Dev1\Pey\Security\BankAccountGuard;
 use Dev1\Pey\Testing\RecordedCall;
 use Psr\Clock\ClockInterface;
+use Random\Randomizer;
 
 /**
  * In-memory state shared by the fake resources.
@@ -78,11 +79,32 @@ final class FakeState
      */
     public array $failures = [];
 
+    private const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+
+    private const CROCKFORD_LETTERS = 'ABCDEFGHJKMNPQRSTVWXYZ';
+
+    private const DIGITS = '0123456789';
+
+    private const NONZERO_DIGITS = '123456789';
+
+    private const UPPERCASE_ALPHANUMERIC = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+    /**
+     * How many random ids to draw before giving up because every one was used.
+     * A working random source needs one.
+     */
+    private const MAX_DRAWS = 100;
+
     private int $sequence = 0;
 
+    /**
+     * @param bool $uniqueIds random ids that no other fake generates, instead of ids numbered from 1
+     */
     public function __construct(
         public readonly BankAccountGuard $guard,
         private readonly ClockInterface $clock,
+        private bool $uniqueIds = false,
+        private readonly Randomizer $randomizer = new Randomizer(),
     ) {}
 
     /**
@@ -119,44 +141,79 @@ final class FakeState
     }
 
     /**
-     * The last number used for a generated id.
+     * The last number used for a generated id. Always 0 with unique ids,
+     * which are not numbered.
      */
     public function sequence(): int
     {
         return $this->sequence;
     }
 
-    /**
-     * Continues the id sequence of a restored snapshot, so new ids never
-     * collide with the restored ones.
-     */
-    public function resumeSequence(int $sequence): void
+    public function hasUniqueIds(): bool
     {
+        return $this->uniqueIds;
+    }
+
+    /**
+     * Takes the id mode and sequence of a restored snapshot. Numbered ids
+     * continue after the restored ones; unique ids are drawn again whenever
+     * one is already used.
+     */
+    public function restoreIds(bool $uniqueIds, int $sequence): void
+    {
+        $this->uniqueIds = $uniqueIds;
         $this->sequence = $sequence;
     }
 
     /**
-     * A valid ULID such as 01JFAKE0000000000000000001.
+     * A valid ULID: 01JFAKE0000000000000000001 and up, or with unique ids
+     * 01JFAKE followed by a letter and 18 random characters, such as
+     * 01JFAKEQ7M2XK9D4TR1BWH0C5V. A digit never follows 01JFAKE in a unique
+     * id, so it never equals a numbered one.
      */
     public function nextUlid(): string
     {
-        return \sprintf('01JFAKE%019d', ++$this->sequence);
+        if (!$this->uniqueIds) {
+            return \sprintf('01JFAKE%019d', ++$this->sequence);
+        }
+
+        return $this->unusedId(
+            fn(): string => '01JFAKE' . $this->random(self::CROCKFORD_LETTERS, 1) . $this->random(self::CROCKFORD, 18),
+            fn(string $id): bool => isset($this->bankAccounts[$id]) || isset($this->paymentLinks[$id]) || isset($this->transactions[$id]),
+        );
     }
 
     /**
-     * A 10-character id shaped like Banxico's IDC, such as FAKE000002.
+     * A 10-character id shaped like Banxico's IDC: FAKE000001 and up, or with
+     * unique ids a digit followed by 9 random digits or capital letters, such
+     * as 7K2M9QX4TB. A unique id never starts with F, so it never equals a
+     * numbered one.
      */
     public function nextQrId(): string
     {
-        return \sprintf('FAKE%06d', ++$this->sequence);
+        if (!$this->uniqueIds) {
+            return \sprintf('FAKE%06d', ++$this->sequence);
+        }
+
+        return $this->unusedId(
+            fn(): string => $this->random(self::DIGITS, 1) . $this->random(self::UPPERCASE_ALPHANUMERIC, 9),
+            fn(string $id): bool => isset($this->qrs[$id]),
+        );
     }
 
     /**
-     * A 20-digit CoDi folio.
+     * A 20-digit CoDi folio: 00000000000000000001 and up, or with unique ids
+     * 20 random digits that do not start with 0, so they never equal a
+     * numbered one. Folios are not stored, so there is nothing to compare
+     * them with.
      */
     public function nextFolio(): string
     {
-        return \sprintf('%020d', ++$this->sequence);
+        if (!$this->uniqueIds) {
+            return \sprintf('%020d', ++$this->sequence);
+        }
+
+        return $this->random(self::NONZERO_DIGITS, 1) . $this->random(self::DIGITS, 19);
     }
 
     public static function notFound(string $method, string $pathTemplate, string $type): NotFoundException
@@ -212,5 +269,38 @@ final class FakeState
         $next = $offset + $pageSize < \count($newestFirst) ? 'fake-cursor-' . ($offset + $pageSize) : null;
 
         return new TransactionPage($slice, $next);
+    }
+
+    /**
+     * Draws ids until one is not used by a record of this fake, restored
+     * records included.
+     *
+     * @param \Closure(): string     $draw
+     * @param \Closure(string): bool $isUsed
+     */
+    private function unusedId(\Closure $draw, \Closure $isUsed): string
+    {
+        for ($draws = 0; $draws < self::MAX_DRAWS; ++$draws) {
+            $id = $draw();
+            if (!$isUsed($id)) {
+                return $id;
+            }
+        }
+
+        throw new \LogicException(\sprintf('FakePeyClient: %d random ids in a row were already used; the random source is not working.', self::MAX_DRAWS));
+    }
+
+    /**
+     * @param non-empty-string $alphabet
+     * @param positive-int     $length
+     */
+    private function random(string $alphabet, int $length): string
+    {
+        $random = '';
+        for ($i = 0; $i < $length; ++$i) {
+            $random .= $alphabet[$this->randomizer->getInt(0, \strlen($alphabet) - 1)];
+        }
+
+        return $random;
     }
 }
