@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-03
+
 ### Added
 
 - `FakePeyClient` takes a `uniqueIds` option, for tests that use one fake per Pey account (one per tenant, for example): `new FakePeyClient($allowedClabes, $clock, uniqueIds: true)`.
@@ -129,7 +131,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - API keys and JSON number literals with a trailing line break were accepted, because PCRE's `$` matches before a final newline.
 
-[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.3...develop
+[Unreleased]: https://github.com/DEV1-Softworks/pey-php-sdk/compare/v0.1.4...develop
+[0.1.4]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.4
 [0.1.3]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.3
 [0.1.2]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.2
 [0.1.1]: https://github.com/DEV1-Softworks/pey-php-sdk/releases/tag/v0.1.1
