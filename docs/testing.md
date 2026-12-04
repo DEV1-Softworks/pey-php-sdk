@@ -61,6 +61,31 @@ self::assertCount(1, $pey->callsTo('codi.createQr'));
 $pey->recordedCalls();   // every call, in order, with its arguments
 ```
 
+### One fake per Pey account
+
+Each fake numbers its ids from 1, so two fakes generate the same ids. If your application uses several Pey accounts, for example one API key per tenant, and your tests give each account its own fake, pass `uniqueIds: true`:
+
+```php
+use Dev1\Pey\Testing\FakePeyClient;
+
+$tenantA = new FakePeyClient(allowedClabes: $allowedClabes, uniqueIds: true);
+$tenantB = new FakePeyClient(allowedClabes: $allowedClabes, uniqueIds: true);
+
+$payment = $tenantA->simulateQrPayment($tenantA->codi()->createQr($request)->id);
+
+$tenantB->transactions()->get($payment->transaction->id);   // NotFoundException
+```
+
+Without the option, `$tenantB` could hold its own transaction with the same id and return it, so a test that confirms a payment with the wrong tenant's client would pass.
+
+With `uniqueIds: true`:
+
+- **Ids are random.** A fake never repeats one of its own ids. The chance that another fake generates the same id is negligible: about one in 10¹⁵ for a QR id, the shortest. A fake with unique ids never generates an id of a default fake.
+- **Ids keep the formats the SDK validates**: ULIDs such as `01JFAKEQ7M2XK9D4TR1BWH0C5V`, 10-character QR ids such as `7K2M9QX4TB`, and 20-digit folios. Every simulation works with them.
+- **Ids cannot be predicted.** Read them from results instead of hard-coding them.
+
+By default, nothing changes: ids are numbered from 1 and are the same in every fake.
+
 ## Sharing the fake between processes
 
 `FakePeyClient` lives in memory. A flow can span several PHP processes, for example a web request that creates a charge and a queue worker that simulates the payment. In that case, save the fake's state with `snapshot()`, and continue from it in the next process with `FakePeyClient::fromSnapshot()`:
@@ -84,7 +109,7 @@ $storage->save($pey->snapshot());
 | State | In the snapshot |
 |---|---|
 | QRs, push notifications, payment links, bank accounts and transactions | Yes |
-| The id sequence | Yes: new ids continue after the restored ones |
+| The id sequence and the `uniqueIds` option | Yes: a restored fake never generates an id that a restored record uses, and a fake with unique ids restores with unique ids |
 | The CLABE allowlist and the clock | No: pass them to `fromSnapshot()`, as to the constructor (the clock defaults to the system clock). Every bank account in the snapshot must be on the allowlist. Restored dates keep their values; only new events use the clock |
 | Queued failures | Refused: `snapshot()` throws a `LogicException` while a `failNext()` or `failNextAfterProcessing()` failure is waiting. Let it fire first, or queue it again after restoring |
 | Recorded calls | No: `recordedCalls()` starts empty in each process |
@@ -94,7 +119,7 @@ Keep in mind:
 - **A snapshot holds personal data**: names, CLABEs and phone numbers, concepts, metadata, references and URLs. It never holds a secret: the fake has no API key, and webhook secrets stay in `WebhookSigner` and `WebhookVerifier`.
 - **Read snapshots only from your application's own trusted storage.** `fromSnapshot()` validates everything again, as if it were your input, and never instantiates a class named in the data. A damaged or foreign snapshot throws `InvalidSnapshotException`, which names the field but never its value. A well-formed edit, though, is accepted.
 - **Hold a lock from `fromSnapshot()` until the new snapshot is saved.** Each process reads, changes and writes the whole state, so two processes working at once would lose one's changes.
-- **Treat the snapshot as opaque.** Its format is versioned and owned by the SDK: do not parse or edit it. A snapshot restores in any later 0.1.x release.
+- **Treat the snapshot as opaque.** Its format is versioned and owned by the SDK: do not parse or edit it. A snapshot restores in any later 0.1.x release. A fake with unique ids writes a newer format version, so every process that reads its snapshots needs SDK 0.1.4 or later.
 - `serialize()` of a `FakePeyClient` is not supported. Use `snapshot()`.
 
 ## WebhookSigner
@@ -114,5 +139,5 @@ Give `id` and `timestamp` to make the request deterministic, or to test duplicat
 ## Notes
 
 - The fake does not model fees: `amountBreakdown->base` equals the amount, and `fee` is zero.
-- Generated ids are deterministic and valid: ULIDs such as `01JFAKE0000000000000000001`, and QR ids such as `FAKE000001`.
+- By default, generated ids are deterministic and valid: ULIDs such as `01JFAKE0000000000000000001`, and QR ids such as `FAKE000001`. With `uniqueIds: true`, they are random and still valid (see [One fake per Pey account](#one-fake-per-pey-account)).
 - Never use your production webhook secret in tests.

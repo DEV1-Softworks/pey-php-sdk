@@ -32,16 +32,20 @@ use Dev1\Pey\Validation\Violations;
  *
  * The reader decodes plain JSON and never instantiates a class that the data
  * names. It rebuilds every record through the SDK's own constructors, so the
- * request validators run again. It also checks that every id is one the fake
- * generated, used once and not above the sequence, and that every reference
- * points to a record in the snapshot.
+ * request validators run again. It also checks that every id has the shape the
+ * fake generates and is used once (numbered ids: not above the sequence), and
+ * that every reference points to a record in the snapshot.
  *
- * Format version 1. Amounts are decimal strings with two places, timestamps
- * are Unix seconds, metadata is the string map Pey returns, and lists keep
- * creation order:
+ * Amounts are decimal strings with two places, timestamps are Unix seconds,
+ * metadata is the string map Pey returns, and lists keep creation order.
+ *
+ * - Version 1: ids numbered from 1, up to "sequence".
+ * - Version 2 adds "ids": "sequential" (as version 1) or "unique" (random
+ *   ids, with "sequence" 0). A fake with numbered ids still writes version 1,
+ *   which SDK 0.1.2 and 0.1.3 can read.
  *
  * ```
- * {"format": "dev1/pey-php-sdk:fake-client", "version": 1, "sequence": 7,
+ * {"format": "dev1/pey-php-sdk:fake-client", "version": 2, "ids": "unique", "sequence": 0,
  *  "bankAccounts": [{"id", "codiStatus", "dateCreated", "request": {"alias", "name", "clabe", "entity"}}],
  *  "qrs": [{"id", "dateCreated", "request": {"amount", "concept", "expiration", "numRef", "generateImage", "bankAccountId", "metadata"}}],
  *  "pushNotifications": [{"transactionId", "request": {"amount", "phoneNumber", "concept", "expiration", "numRef", "bankAccountId", "metadata"}}],
@@ -55,7 +59,19 @@ final class FakeSnapshot
 {
     public const FORMAT = 'dev1/pey-php-sdk:fake-client';
 
-    public const VERSION = 1;
+    /**
+     * The latest format version. The reader also accepts every earlier one.
+     */
+    public const VERSION = 2;
+
+    /**
+     * Written for fakes with numbered ids.
+     */
+    private const FIRST_VERSION = 1;
+
+    private const SEQUENTIAL_IDS = 'sequential';
+
+    private const UNIQUE_IDS = 'unique';
 
     /**
      * Ids carry their sequence number in at most 18 significant digits.
@@ -68,7 +84,13 @@ final class FakeSnapshot
 
     private const QR_ID = '/^FAKE(\d{6,19})$/D';
 
+    private const UNIQUE_ULID_ID = '/^01JFAKE[A-HJKMNP-TV-Z][0-9A-HJKMNP-TV-Z]{18}$/D';
+
+    private const UNIQUE_QR_ID = '/^[0-9][0-9A-Z]{9}$/D';
+
     private const ROOT = ['format', 'version', 'sequence', 'bankAccounts', 'qrs', 'pushNotifications', 'paymentLinks', 'transactions'];
+
+    private const ROOT_WITH_IDS = ['format', 'version', 'ids', 'sequence', 'bankAccounts', 'qrs', 'pushNotifications', 'paymentLinks', 'transactions'];
 
     private const BANK_ACCOUNT = ['id', 'codiStatus', 'dateCreated', 'request'];
 
@@ -98,11 +120,12 @@ final class FakeSnapshot
     private const METADATA = ['clabe', 'bankCode', 'accountType', 'description', 'trackingKey', 'externalMetadata'];
 
     /**
-     * @var array<int, true> sequence numbers already used by a record's id
+     * @var array<int|string, true> sequence numbers, or unique ids, already used by a record
      */
-    private array $usedNumbers = [];
+    private array $usedIds = [];
 
     private function __construct(
+        private readonly bool $uniqueIds,
         private readonly int $sequence,
     ) {}
 
@@ -193,9 +216,11 @@ final class FakeSnapshot
             ];
         }
 
-        return Json::encodeObject([
-            'format' => self::FORMAT,
-            'version' => self::VERSION,
+        $header = $state->hasUniqueIds()
+            ? ['format' => self::FORMAT, 'version' => self::VERSION, 'ids' => self::UNIQUE_IDS]
+            : ['format' => self::FORMAT, 'version' => self::FIRST_VERSION];
+
+        return Json::encodeObject($header + [
             'sequence' => $state->sequence(),
             'bankAccounts' => $bankAccounts,
             'qrs' => $qrs,
@@ -228,24 +253,34 @@ final class FakeSnapshot
         if (($decoded['format'] ?? null) !== self::FORMAT) {
             throw InvalidSnapshotException::unsupportedFormat();
         }
-        if (($decoded['version'] ?? null) !== self::VERSION) {
+        $version = $decoded['version'] ?? null;
+        if ($version !== self::FIRST_VERSION && $version !== self::VERSION) {
             throw InvalidSnapshotException::unsupportedVersion(self::VERSION);
         }
 
-        $root = SnapshotObject::root($decoded, self::ROOT);
+        $root = SnapshotObject::root($decoded, $version === self::FIRST_VERSION ? self::ROOT : self::ROOT_WITH_IDS);
+        $uniqueIds = $version === self::VERSION && match ($root->string('ids')) {
+            self::SEQUENTIAL_IDS => false,
+            self::UNIQUE_IDS => true,
+            default => throw InvalidSnapshotException::invalidField('ids', \sprintf('"%s" or "%s"', self::SEQUENTIAL_IDS, self::UNIQUE_IDS)),
+        };
+
         $sequence = $root->int('sequence');
         if ($sequence > self::MAX_SEQUENCE) {
             throw InvalidSnapshotException::invalidField('sequence', \sprintf('at most %d', self::MAX_SEQUENCE));
         }
+        if ($uniqueIds && $sequence !== 0) {
+            throw InvalidSnapshotException::invalidField('sequence', '0 when ids are unique');
+        }
 
-        (new self($sequence))->restore($root, $into);
+        (new self($uniqueIds, $sequence))->restore($root, $into);
     }
 
     private function restore(SnapshotObject $root, FakeState $into): void
     {
         $bankAccounts = [];
         foreach ($root->objects('bankAccounts', self::BANK_ACCOUNT) as $record) {
-            $id = $this->claimId($record, 'id', self::ULID_ID);
+            $id = $this->claimId($record, 'id', self::ULID_ID, self::UNIQUE_ULID_ID);
             $fields = $record->object('request', self::BANK_ACCOUNT_REQUEST);
             $request = self::request($fields, static fn(): RegisterBankAccountRequest => new RegisterBankAccountRequest(
                 $fields->string('alias'),
@@ -267,7 +302,7 @@ final class FakeSnapshot
 
         $qrs = [];
         foreach ($root->objects('qrs', self::QR) as $record) {
-            $id = $this->claimId($record, 'id', self::QR_ID);
+            $id = $this->claimId($record, 'id', self::QR_ID, self::UNIQUE_QR_ID);
             $fields = $record->object('request', self::QR_REQUEST);
             $request = self::request($fields, static fn(): CreateQrRequest => new CreateQrRequest(
                 $fields->amount('amount'),
@@ -287,7 +322,7 @@ final class FakeSnapshot
         $transactionQrs = [];
         $transactionBankAccounts = [];
         foreach ($root->objects('transactions', self::TRANSACTION) as $record) {
-            $transaction = self::readTransaction($record, $this->claimId($record, 'id', self::ULID_ID));
+            $transaction = self::readTransaction($record, $this->claimId($record, 'id', self::ULID_ID, self::UNIQUE_ULID_ID));
 
             $codiQrId = $record->nullableString('codiQrId');
             self::assertReference($qrs, $codiQrId, $record->field('codiQrId'), 'a QR');
@@ -329,7 +364,7 @@ final class FakeSnapshot
 
         $paymentLinks = [];
         foreach ($root->objects('paymentLinks', self::PAYMENT_LINK) as $record) {
-            $id = $this->claimId($record, 'id', self::ULID_ID);
+            $id = $this->claimId($record, 'id', self::ULID_ID, self::UNIQUE_ULID_ID);
             $fields = $record->object('request', self::PAYMENT_LINK_REQUEST);
             $request = self::request($fields, static fn(): CreatePaymentLinkRequest => new CreatePaymentLinkRequest(
                 $fields->amount('amount'),
@@ -379,20 +414,33 @@ final class FakeSnapshot
         $into->transactions = $transactions;
         $into->transactionQrs = $transactionQrs;
         $into->transactionBankAccounts = $transactionBankAccounts;
-        $into->resumeSequence($this->sequence);
+        $into->restoreIds($this->uniqueIds, $this->sequence);
     }
 
     /**
-     * Accepts an id only in the shape the fake generates, with a sequence
-     * number that no other record uses and that is not above the sequence, so
-     * ids generated after restoring never collide with restored ones.
+     * Accepts an id only in the shape the fake generates and only once. A
+     * numbered id must also not be above the sequence, so ids generated after
+     * restoring never collide with restored ones; the fake draws a unique id
+     * again when it is already used.
+     *
+     * @param string $numbered the pattern of numbered ids, which captures the number
+     * @param string $unique   the pattern of unique ids
      */
-    private function claimId(SnapshotObject $record, string $key, string $pattern): string
+    private function claimId(SnapshotObject $record, string $key, string $numbered, string $unique): string
     {
         $id = $record->string($key);
         $path = $record->field($key);
 
-        $digits = preg_match($pattern, $id, $match) === 1 ? ltrim($match[1] ?? '', '0') : '';
+        if ($this->uniqueIds) {
+            if (preg_match($unique, $id) !== 1) {
+                throw InvalidSnapshotException::invalidField($path, 'an id generated by FakePeyClient');
+            }
+            $this->claim($id, $path);
+
+            return $id;
+        }
+
+        $digits = preg_match($numbered, $id, $match) === 1 ? ltrim($match[1] ?? '', '0') : '';
         $number = \strlen($digits) <= 18 ? (int) $digits : \PHP_INT_MAX;
 
         if ($number === 0) {
@@ -401,12 +449,17 @@ final class FakeSnapshot
         if ($number > $this->sequence) {
             throw InvalidSnapshotException::invalidField($path, 'an id numbered no higher than the snapshot\'s sequence');
         }
-        if (isset($this->usedNumbers[$number])) {
-            throw InvalidSnapshotException::invalidField($path, 'an id that no other record uses');
-        }
-        $this->usedNumbers[$number] = true;
+        $this->claim($number, $path);
 
         return $id;
+    }
+
+    private function claim(int|string $id, string $path): void
+    {
+        if (isset($this->usedIds[$id])) {
+            throw InvalidSnapshotException::invalidField($path, 'an id that no other record uses');
+        }
+        $this->usedIds[$id] = true;
     }
 
     /**

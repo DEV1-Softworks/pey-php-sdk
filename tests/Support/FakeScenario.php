@@ -33,7 +33,7 @@ final class FakeScenario
     public const SECOND_PHONE = '5587654321';
 
     /**
-     * The last sequence number the scenario uses.
+     * The last sequence number the scenario uses with numbered ids.
      */
     public const SEQUENCE = 14;
 
@@ -49,9 +49,9 @@ final class FakeScenario
         public readonly string $pendingLink,
     ) {}
 
-    public static function build(MutableClock $clock): self
+    public static function build(MutableClock $clock, bool $uniqueIds = false): self
     {
-        $pey = new FakePeyClient([self::CLABE, self::SECOND_CLABE], $clock);
+        $pey = new FakePeyClient([self::CLABE, self::SECOND_CLABE], $clock, $uniqueIds);
 
         $activeAccount = $pey->bankAccounts()->register(new RegisterBankAccountRequest('BBVA', 'Pagos con Pey S.A. de C.V.', self::CLABE, Entity::Business))->id;
         $pey->activateBankAccount($activeAccount);
